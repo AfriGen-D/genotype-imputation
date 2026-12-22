@@ -33,6 +33,7 @@ class GenomeAggregator:
             'r2_weight_total': 0,
             'maf_bins': defaultdict(int),
             'r2_by_maf': defaultdict(list),
+            'r2_histogram': [0] * 100,
             'chromosome_details': [],
             'chromosomes': []
         }
@@ -65,6 +66,10 @@ class GenomeAggregator:
                 self.metrics['r2_weighted_sum'] += chr_data['mean_r2'] * weight
                 self.metrics['r2_weight_total'] += weight
             
+            self.metrics['r2_histogram'] = [
+                a + b for a, b in zip(self.metrics['r2_histogram'],
+                                      chr_data.get('r2_histogram', [0] * 100))]
+
             # Aggregate MAF bins
             if 'maf_bins' in chr_data:
                 for bin_name, count in chr_data['maf_bins'].items():
@@ -113,7 +118,8 @@ class GenomeAggregator:
             'total_variants': self.metrics['total_variants'],
             'well_imputed_variants': self.metrics['well_imputed_variants'],
             'total_genotyped': self.metrics['total_genotyped'],
-            'total_imputed': self.metrics['total_imputed']
+            'total_imputed': self.metrics['total_imputed'],
+            'r2_histogram': self.metrics['r2_histogram']
         }
         
         # Calculate genome-wide averages

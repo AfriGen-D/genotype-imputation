@@ -15,6 +15,24 @@ import logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
+MAF_EDGES = [0, 0.01, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5]  # as in report_accuracy.py
+
+
+def maf_bin(maf):
+    for low, high in zip(MAF_EDGES, MAF_EDGES[1:]):
+        if low <= maf < high or maf == high == 0.5:
+            return f"{low:.2f}-{high:.2f}"
+    return None
+
+MAF_EDGES = [0, 0.01, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5]  # as in report_accuracy.py
+
+
+def maf_bin(maf):
+    for low, high in zip(MAF_EDGES, MAF_EDGES[1:]):
+        if low <= maf < high or maf == high == 0.5:
+            return f"{low:.2f}-{high:.2f}"
+    return None
+
 
 class ChromosomeAggregator:
     """Aggregates chunk-level metrics to chromosome level."""
@@ -34,7 +52,7 @@ class ChromosomeAggregator:
             'r2_sum': 0.0,
             'r2_count': 0,
             'maf_bins': defaultdict(int),
-            'r2_by_maf': defaultdict(list),
+            'r2_by_maf': defaultdict(list),  # per-variant R² by MAF bin
             'info_score_dist': [],
             'chunk_details': []
         }
@@ -67,14 +85,6 @@ class ChromosomeAggregator:
                 for bin_name, count in chunk_data['maf_distribution'].items():
                     self.metrics['maf_bins'][bin_name] += count
             
-            # Aggregate R2 by MAF
-            if 'r2_by_maf' in chunk_data:
-                for bin_name, r2_values in chunk_data['r2_by_maf'].items():
-                    if isinstance(r2_values, list):
-                        self.metrics['r2_by_maf'][bin_name].extend(r2_values)
-                    elif isinstance(r2_values, (int, float)):
-                        self.metrics['r2_by_maf'][bin_name].append(r2_values)
-            
             # Store chunk summary
             chunk_summary = {
                 'chunk_id': chunk_data.get('chunk_id', Path(report_path).stem),
@@ -95,25 +105,30 @@ class ChromosomeAggregator:
             with open(info_path, 'r') as f:
                 # Skip header
                 header = f.readline().strip().split('\t')
-                r2_idx = header.index('Rsq') if 'Rsq' in header else None
-                
-                if r2_idx is None:
-                    logger.warning(f"No Rsq column found in {info_path}")
-                    return
-                
+                if 'Rsq' not in header or 'MAF' not in header:
+                    raise ValueError(f"No Rsq/MAF column in {info_path}")
+                r2_idx, maf_idx = header.index('Rsq'), header.index('MAF')
+
                 for line in f:
                     fields = line.strip().split('\t')
-                    if len(fields) > r2_idx:
-                        try:
-                            r2_score = float(fields[r2_idx])
-                            self.metrics['info_score_dist'].append(r2_score)
-                        except ValueError:
-                            continue
-                            
+                    if len(fields) <= max(r2_idx, maf_idx):
+                        continue
+                    try:
+                        r2_score = float(fields[r2_idx])
+                    except ValueError:
+                        continue
+                    self.metrics['info_score_dist'].append(r2_score)
+                    try:
+                        name = maf_bin(float(fields[maf_idx]))
+                    except ValueError:
+                        continue
+                    if name:
+                        self.metrics['r2_by_maf'][name].append(r2_score)
+                        
             logger.info(f"Added info file: {info_path}")
             
-        except Exception as e:
-            logger.error(f"Error processing info file {info_path}: {e}")
+        except OSError as e:
+            raise SystemExit(f"Cannot read info file {info_path}: {e}")
     
     def calculate_summary(self):
         """Calculate summary statistics."""
@@ -154,9 +169,15 @@ class ChromosomeAggregator:
                 'above_0.8': sum(1 for x in self.metrics['info_score_dist'] if x > 0.8)
             }
         
+        # Real R² counts in 0.01 steps, so the genome level never has to guess
+        histogram = [0] * 100
+        for value in self.metrics['info_score_dist']:
+            histogram[min(int(value * 100 + 1e-9), 99)] += 1
+        summary['r2_histogram'] = histogram
+
         # Convert defaultdicts to regular dicts for JSON serialization
         summary['maf_bins'] = dict(summary['maf_bins'])
-        summary['r2_by_maf'] = dict(summary['r2_by_maf'])
+        del summary['r2_by_maf']  # raw values, already summarised
         
         # Remove raw distributions to keep file size manageable
         del summary['info_score_dist']

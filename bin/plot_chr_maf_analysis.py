@@ -61,9 +61,9 @@ def create_chr_maf_analysis_plot(chr_summary, output_file):
             r2_medians.append(r2_by_maf[cat]['median'])
             r2_stds.append(r2_by_maf[cat]['std'])
         else:
-            r2_means.append(0)
-            r2_medians.append(0)
-            r2_stds.append(0)
+            r2_means.append(np.nan)
+            r2_medians.append(np.nan)
+            r2_stds.append(np.nan)
     
     # Subplot 1: MAF distribution (bar plot)
     ax1 = plt.subplot(3, 2, 1)
@@ -108,33 +108,19 @@ def create_chr_maf_analysis_plot(chr_summary, output_file):
     ax3.set_xticklabels(maf_categories, rotation=45)
     ax3.set_yscale('log')
     
-    # Subplot 4: R² distribution violin plot
+    # Subplot 4: R² distribution of all variants on the chromosome
     ax4 = plt.subplot(3, 2, 4)
     
-    # Create violin plot data (simulated from means and stds)
-    violin_data = []
-    labels = []
-    for i, (cat, mean, std) in enumerate(zip(maf_categories, r2_means, r2_stds)):
-        if std > 0:  # Only if we have valid data
-            # Simulate data points for violin plot
-            data_points = np.random.normal(mean, std, 100)
-            data_points = np.clip(data_points, 0, 1)  # Clip to valid R² range
-            violin_data.append(data_points)
-            labels.append(cat)
-    
-    if violin_data:
-        parts = ax4.violinplot(violin_data, positions=range(len(violin_data)), 
-                              showmeans=True, showmedians=True)
-        ax4.set_xlabel('MAF Categories')
-        ax4.set_ylabel('R² Distribution')
-        ax4.set_title(f'{chromosome}: R² Distribution by MAF')
-        ax4.set_xticks(range(len(labels)))
-        ax4.set_xticklabels(labels, rotation=45)
-        ax4.set_ylim(0, 1)
+    histogram = chr_summary.get('r2_histogram', [])
+    if sum(histogram) > 0:
+        ax4.bar(np.arange(len(histogram)) / 100, histogram, width=0.01, align='edge')
+        ax4.set_xlabel('R²')
+        ax4.set_ylabel('Number of Variants')
+        ax4.set_title(f'{chromosome}: R² Distribution')
     else:
         ax4.text(0.5, 0.5, 'No R² distribution data available', 
                 ha='center', va='center', transform=ax4.transAxes)
-        ax4.set_title(f'{chromosome}: R² Distribution by MAF')
+        ax4.set_title(f'{chromosome}: R² Distribution')
     
     # Subplot 5: Chunk-level variability (if available)
     ax5 = plt.subplot(3, 2, 5)

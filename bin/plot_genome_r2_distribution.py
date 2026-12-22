@@ -48,34 +48,15 @@ def create_genome_r2_distribution_plot(genome_summary):
     # Subplot 1: R² distribution histogram across all chromosomes
     ax1 = plt.subplot(2, 2, 1)
     
-    # Simulate R² distribution based on info_stats
-    all_r2_values = []
-    chr_names = []
-    chr_colors = plt.cm.tab20(np.linspace(0, 1, len(chr_details_sorted)))
-    
-    for i, chr_data in enumerate(chr_details_sorted):
-        info_stats = chr_data.get('info_stats', {})
-        mean_r2 = info_stats.get('mean', 0) or 0
-        # Create simulated R² distribution around the mean
-        n_variants = chr_data.get('variants', 1000)
-        
-        # Generate realistic R² distribution
-        # Most imputation has high R² (>0.8) or very low R² (<0.3)
-        high_r2 = np.random.beta(8, 2, int(n_variants * 0.4)) * 0.2 + 0.8  # High quality
-        low_r2 = np.random.beta(2, 8, int(n_variants * 0.3)) * 0.3  # Low quality  
-        med_r2 = np.random.normal(mean_r2, 0.1, int(n_variants * 0.3))  # Around mean
-        
-        chr_r2 = np.concatenate([high_r2, low_r2, med_r2])
-        chr_r2 = np.clip(chr_r2, 0, 1)  # Ensure R² is between 0 and 1
-        
-        all_r2_values.extend(chr_r2[:1000])  # Sample for visualization
-        chr_names.extend([chr_data.get('chromosome', '').replace('chr', '')] * len(chr_r2[:1000]))
-    
-    if len(all_r2_values) > 0:
-        ax1.hist(all_r2_values, bins=50, alpha=0.7, color='steelblue', edgecolor='black')
+    histogram = np.array(genome_summary.get('r2_histogram', []))
+    edges = np.arange(len(histogram) + 1) / 100
+    total = int(histogram.sum()) if len(histogram) else 0
+
+    if total > 0:
+        ax1.bar(edges[:-1], histogram, width=0.01, align='edge', color='steelblue')
         ax1.set_title('Genome-Wide R² Distribution', fontsize=14, fontweight='bold')
         ax1.set_xlabel('R² Value')
-        ax1.set_ylabel('Frequency')
+        ax1.set_ylabel('Number of Variants')
         mean_r2 = genome_summary.get('mean_r2', 0)
         if mean_r2 is None:
             mean_r2 = 0
@@ -118,26 +99,15 @@ def create_genome_r2_distribution_plot(genome_summary):
     # Subplot 3: Cumulative R² distribution
     ax3 = plt.subplot(2, 2, 3)
     
-    sorted_r2 = np.sort(all_r2_values)
-    
-    if len(sorted_r2) > 0:
-        cumulative = np.arange(1, len(sorted_r2) + 1) / len(sorted_r2)
-        
-        ax3.plot(sorted_r2, cumulative, linewidth=2, color='purple')
+    if total > 0:
+        cumulative = np.cumsum(histogram) / total
+        ax3.step(edges[1:], cumulative, linewidth=2, color='purple', where='post')
         ax3.set_title('Cumulative R² Distribution', fontsize=14, fontweight='bold')
         ax3.set_xlabel('R² Value')
-        ax3.set_ylabel('Cumulative Probability')
+        ax3.set_ylabel('Cumulative Proportion')
         ax3.axvline(x=0.3, color='orange', linestyle=':', alpha=0.7)
         ax3.axvline(x=0.8, color='green', linestyle=':', alpha=0.7)
         ax3.grid(True, alpha=0.3)
-        
-        # Add percentile annotations
-        percentiles = [25, 50, 75, 90, 95]
-        for p in percentiles:
-            r2_val = np.percentile(sorted_r2, p)
-            ax3.plot(r2_val, p/100, 'ro', markersize=6)
-            ax3.annotate(f'{p}th: {r2_val:.3f}', (r2_val, p/100), 
-                        xytext=(10, 10), textcoords='offset points', fontsize=8)
     else:
         ax3.text(0.5, 0.5, 'No R² data available', 
                 ha='center', va='center', transform=ax3.transAxes)
@@ -147,16 +117,15 @@ def create_genome_r2_distribution_plot(genome_summary):
     ax4 = plt.subplot(2, 2, 4)
     ax4.axis('off')
     
-    # Calculate quality categories
-    high_quality = sum(1 for r2 in all_r2_values if r2 >= 0.8)
-    medium_quality = sum(1 for r2 in all_r2_values if 0.3 <= r2 < 0.8)
-    low_quality = sum(1 for r2 in all_r2_values if r2 < 0.3)
-    total_sampled = len(all_r2_values)
+    # 0.3 and 0.8 are bin edges, so these counts are exact
+    high_quality = int(histogram[80:].sum()) if total else 0
+    medium_quality = int(histogram[30:80].sum()) if total else 0
+    low_quality = int(histogram[:30].sum()) if total else 0
     
     # Calculate percentages safely
-    high_pct = (high_quality/total_sampled)*100 if total_sampled > 0 else 0
-    medium_pct = (medium_quality/total_sampled)*100 if total_sampled > 0 else 0
-    low_pct = (low_quality/total_sampled)*100 if total_sampled > 0 else 0
+    high_pct = (high_quality/total)*100 if total > 0 else 0
+    medium_pct = (medium_quality/total)*100 if total > 0 else 0
+    low_pct = (low_quality/total)*100 if total > 0 else 0
     
     # Get mean R2 value
     overall_mean_r2 = genome_summary.get('mean_r2', 0)
@@ -170,7 +139,7 @@ def create_genome_r2_distribution_plot(genome_summary):
     Total Variants: {genome_summary.get('total_variants', 0):,}
     Well-Imputed (R² ≥ 0.3): {genome_summary.get('well_imputed_variants', 0):,}
     
-    Quality Categories (sampled):
+    Quality Categories:
     
     High Quality (R² ≥ 0.8): {high_quality:,}
     ({high_pct:.1f}%)
