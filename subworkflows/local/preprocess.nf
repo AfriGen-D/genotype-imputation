@@ -15,6 +15,7 @@ include { CHECK_MISMATCH            } from '../../modules/local/qc/check_mismatc
 include { CHECK_GLOBAL_MISMATCH     } from '../../modules/local/qc/check_global_mismatch'
 include { MERGE_ADJACENT_CHUNKS     } from '../../modules/local/qc/merge_adjacent_chunks'
 include { planChunkMerges           } from '../../modules/local/qc/plan_chunk_merges'
+include { fanOutPanels; panelOf      } from '../../modules/local/qc/panels'
 include { QC_DUPL                   } from '../../modules/local/qc/qc_dupl'
 include { SPLIT_MULTI_ALLELIC       } from '../../modules/local/qc/split_multi_allelic'
 include { ALIGN_TO_PANEL            } from '../../modules/local/qc/align_to_panel'
@@ -180,27 +181,30 @@ workflow PREPROCESS {
     //
     def ref_panels = params.ref_panels ?: []
     if (ref_panels && ref_panels.size() > 0) {
-        def ref_panel = ref_panels[0]
+        // With several panels, every chunk goes through the panel steps once per panel
+        ch_vcf_chunks = ch_vcf_chunks.flatMap { meta, vcf ->
+            fanOutPanels(meta, ref_panels).collect { panel_meta -> [panel_meta, vcf] }
+        }
         
         // First, get the list of chromosomes available in the reference panel
         // This will also validate that the reference panel build matches expected build
         GET_REF_CHROMOSOMES ( 
-            ref_panel,
+            Channel.fromList(ref_panels),
             expected_build 
         )
         ch_versions = ch_versions.mix(GET_REF_CHROMOSOMES.out.versions)
         
-        // Read the chromosome list
+        // Read each panel's chromosome list
         ch_ref_chroms = GET_REF_CHROMOSOMES.out.chromosomes
-            .splitText()
-            .map { it.trim() }
-            .collect()
-            .map { chroms -> chroms as Set }
+            .map { panel, chrom_file ->
+                [panel[0], chrom_file.readLines().collect { it.trim() }.findAll { it } as Set]
+            }
         
         // Filter chunks to only those with matching chromosomes in reference panel
         ch_vcf_chunks_filtered_by_chrom = ch_vcf_chunks
-            .combine(ch_ref_chroms)
-            .map { meta, vcf, ref_chroms ->
+            .map { meta, vcf -> [panelOf(meta, ref_panels)[0], meta, vcf] }
+            .combine(ch_ref_chroms, by: 0)
+            .map { panel_name, meta, vcf, ref_chroms ->
                 def chrm = meta.contig
                 if (ref_chroms.contains(chrm)) {
                     [meta, vcf]
@@ -241,7 +245,7 @@ workflow PREPROCESS {
         // Generate map for reference panel (with chunk regions)
         ch_ref_input = ch_vcf_chunks_filtered_by_chrom.map { meta, vcf ->
             def chrm = meta.contig
-            def ref_bcf_path = sprintf(ref_panel[2], chrm)
+            def ref_bcf_path = sprintf(panelOf(meta, ref_panels)[2], chrm)
             def ref_panel_bcf = file(ref_bcf_path)
             def ref_panel_index = file("${ref_bcf_path}.csi")
             [meta, ref_panel_bcf, ref_panel_index]
@@ -264,7 +268,7 @@ workflow PREPROCESS {
         ch_merge_plan = ch_vcf_chunks_filtered_by_chrom
             .join(CHECK_OVERLAP.out.overlap)
             .map { meta, vcf, overlap_txt, status_file ->
-                ["${meta.sample}:${meta.contig}".toString(), [meta, vcf, status_file.text.trim() == "PASS"]]
+                ["${meta.sample}:${meta.contig}:${meta.panel ?: ''}".toString(), [meta, vcf, status_file.text.trim() == "PASS"]]
             }
             .groupTuple()
             .flatMap { key, chunks ->
@@ -290,7 +294,7 @@ workflow PREPROCESS {
         // Check allele mismatch for chunks that passed overlap check
         ch_mismatch_input = ch_vcf_chunks_filtered.map { meta, vcf ->
             def chrm = meta.contig
-            def ref_bcf_path = sprintf(ref_panel[2], chrm)
+            def ref_bcf_path = sprintf(panelOf(meta, ref_panels)[2], chrm)
             def ref_panel_bcf = file(ref_bcf_path)
             def ref_panel_index = file("${ref_bcf_path}.csi")
             [meta, vcf, ref_panel_bcf, ref_panel_index]
@@ -299,12 +303,13 @@ workflow PREPROCESS {
         CHECK_MISMATCH ( ch_mismatch_input )
         ch_versions = ch_versions.mix(CHECK_MISMATCH.out.versions)
         
-        // Collect all mismatch statuses for global check
+        // Collect the mismatch statuses for the global check, one list per panel
         ch_all_statuses = CHECK_MISMATCH.out.mismatch
             .map { meta, mismatch_txt, mismatch_status ->
-                mismatch_status.text.trim()
+                [meta.panel ?: '', mismatch_status.text.trim()]
             }
-            .collect()
+            .groupTuple()
+            .map { panel_name, statuses -> statuses }
         
         // Global mismatch check - stop pipeline if too many failures
         CHECK_GLOBAL_MISMATCH ( ch_all_statuses )
@@ -403,7 +408,7 @@ workflow PREPROCESS {
         //
         ALIGN_TO_PANEL (
             SPLIT_MULTI_ALLELIC.out.vcf.map { meta, vcf, tbi ->
-                def panel = sprintf(params.ref_panels[0][2], meta.contig)
+                def panel = sprintf(panelOf(meta, params.ref_panels)[2], meta.contig)
                 [meta, vcf, tbi, file(panel), file("${panel}.csi")]
             }
         )

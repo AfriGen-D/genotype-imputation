@@ -28,7 +28,8 @@ def planChunkMerges(List chunks) {
             def start = all.collect { m -> m.start as long }.min().toString()
             def end = all.collect { m -> m.end as long }.max().toString()
             def chunk = "${meta.contig}_${start}_${end}".toString()
-            meta = meta + [id: "${meta.sample}_${chunk}".toString(), chunk: chunk, start: start, end: end]
+            def id = [meta.sample, chunk, meta.panel].findAll().join('_')
+            meta = meta + [id: id, chunk: chunk, start: start, end: end]
         }
         [meta, passed[i][1], extra.collect { it[1] }]
     }

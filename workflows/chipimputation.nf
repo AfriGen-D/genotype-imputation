@@ -5,6 +5,7 @@
 */
 
 include { CHECK_BUILD_CONSISTENCY } from '../modules/local/qc/check_build_consistency'
+include { checkPanels           } from '../modules/local/qc/panels'
 include { PREPROCESS            } from '../subworkflows/local/preprocess'
 include { PHASE                 } from '../subworkflows/local/phase'
 include { IMPUTE                } from '../subworkflows/local/impute'
@@ -31,11 +32,8 @@ workflow CHIPIMPUTATION {
     ch_versions = Channel.empty()
     ch_multiqc_files = Channel.empty()
     
-    // Only the first reference panel is used: say so instead of dropping the rest quietly
-    if (params.ref_panels && params.ref_panels.size() > 1) {
-        def unused = params.ref_panels.drop(1).collect { it[0] }.join(', ')
-        log.warn "Only the first reference panel '${params.ref_panels[0][0]}' is used. NOT imputed: ${unused}. Run the pipeline once per panel, each with its own --outdir."
-    }
+    // Several panels are imputed separately; their names become output folders
+    checkPanels(params.ref_panels)
     
     //
     // MODULE: Check build consistency at startup
