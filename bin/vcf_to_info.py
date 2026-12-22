@@ -51,7 +51,7 @@ def convert_vcf_to_info(vcf_file, output_file):
             alt_freq = info_dict.get('AF', '0')
             maf = info_dict.get('MAF', '0')
             avg_call = info_dict.get('AVG_CS', '0')
-            rsq = info_dict.get('R2', '0')
+            rsq = info_dict.get('R2', '-')
             genotyped = '1' if 'TYPED' in info_dict else '0'
             loo_rsq = info_dict.get('ER2', '-')
             emp_r = '-'

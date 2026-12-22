@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 
 import sys
-import numpy as np
 import argparse
 
 def main():
@@ -33,7 +32,7 @@ def main():
                         total_variants += 1
                         
                         for bin_range in maf_bins:
-                            if bin_range[0] <= maf < bin_range[1]:
+                            if bin_range[0] <= maf < bin_range[1] or maf == bin_range[1] == 0.5:
                                 bin_counts[bin_range] += 1
                                 break
                     except (ValueError, IndexError):
