@@ -13,9 +13,28 @@ import matplotlib.patches as mpatches
 from matplotlib.backends.backend_pdf import PdfPages
 import seaborn as sns
 import logging
+import sys
+import os
 
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
-logger = logging.getLogger(__name__)
+# Add pipeline error handler
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    from pipeline_error_handler import (
+        setup_logging, error_handler, validate_input_files,
+        safe_division, safe_percentage, ErrorContext, DataError
+    )
+    logger = setup_logging(level="INFO")
+except ImportError:
+    # Fallback if error handler not available
+    logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+    logger = logging.getLogger(__name__)
+    def error_handler(func):
+        return func
+    def ErrorContext(op, logger=None):
+        class DummyContext:
+            def __enter__(self): return self
+            def __exit__(self, *args): pass
+        return DummyContext()
 
 # Set style
 plt.style.use('seaborn-v0_8-darkgrid')
@@ -45,7 +64,7 @@ def plot_chunk_performance(ax, chr_summary):
     width = 0.35
     
     # Normalize well_imputed for dual axis
-    max_well_imputed = max(well_imputed) if well_imputed else 1
+    max_well_imputed = max(well_imputed) if well_imputed and max(well_imputed) > 0 else 1
     well_imputed_norm = [w/max_well_imputed for w in well_imputed]
     
     bars1 = ax.bar(x - width/2, mean_r2, width, label='Mean R²', alpha=0.8)
@@ -85,6 +104,13 @@ def plot_maf_distribution(ax, chr_summary):
     # Sort bins for consistent ordering
     bin_names = sorted(maf_bins.keys())
     counts = [maf_bins[bin_name] for bin_name in bin_names]
+    
+    # Check if all counts are zero
+    if all(c == 0 for c in counts):
+        ax.text(0.5, 0.5, 'No variants in MAF bins', 
+                ha='center', va='center', transform=ax.transAxes)
+        ax.set_title(f'MAF Distribution - Chromosome {chr_summary.get("chromosome", "?")}')
+        return
     
     # Create pie chart
     colors = plt.cm.Set3(np.linspace(0, 1, len(bin_names)))

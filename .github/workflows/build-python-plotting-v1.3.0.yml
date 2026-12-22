@@ -1,0 +1,114 @@
+name: Build Python Plotting Container v1.3.0
+
+on:
+  push:
+    paths:
+      - 'containers/python-plotting-v1.3.0/**'
+      - '.github/workflows/build-python-plotting-v1.3.0.yml'
+    branches:
+      - main
+      - master
+      - develop
+      - complete-reporting
+  pull_request:
+    paths:
+      - 'containers/python-plotting-v1.3.0/**'
+      - '.github/workflows/build-python-plotting-v1.3.0.yml'
+  workflow_dispatch:
+    inputs:
+      tag_version:
+        description: 'Tag version for the container'
+        required: false
+        default: '1.3.0'
+
+env:
+  REGISTRY: docker.io
+  IMAGE_NAME: mamana/python-plotting
+  # read through the environment, never pasted into a shell script
+  TAG_VERSION: ${{ github.event.inputs.tag_version || '1.3.0' }}
+  # only the default branch may publish, however the run was started
+  PUBLISH: ${{ github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Check the tag name
+        run: |
+          if [[ ! "$TAG_VERSION" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+            echo "::error::tag_version is not a valid image tag"
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=${{ env.TAG_VERSION }}
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./containers/python-plotting-v1.3.0
+          file: ./containers/python-plotting-v1.3.0/Dockerfile
+          push: ${{ env.PUBLISH == 'true' }}
+          # test the image built here, not the one already published
+          load: ${{ env.PUBLISH != 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          platforms: linux/amd64
+
+      - name: Test the container
+        if: success()
+        run: |
+          docker run --rm "$REGISTRY/$IMAGE_NAME:$TAG_VERSION" python -c "
+          import numpy as np
+          import pandas as pd
+          import matplotlib
+          import seaborn as sns
+          import scipy
+          import sklearn
+          import plotly
+          from PIL import Image
+          import psutil
+          import yaml
+          print('✓ NumPy version:', np.__version__)
+          print('✓ Pandas version:', pd.__version__)
+          print('✓ Matplotlib version:', matplotlib.__version__)
+          print('✓ Seaborn version:', sns.__version__)
+          print('✓ SciPy version:', scipy.__version__)
+          print('✓ Scikit-learn version:', sklearn.__version__)
+          print('✓ Plotly version:', plotly.__version__)
+          print('✓ Pillow version:', Image.__version__ if hasattr(Image, '__version__') else 'installed')
+          print('✓ psutil version:', psutil.__version__)
+          print('✓ PyYAML version:', yaml.__version__)
+          print('✓ All packages imported successfully!')
+          "
