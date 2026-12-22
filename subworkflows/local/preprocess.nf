@@ -14,6 +14,7 @@ include { CHECK_OVERLAP             } from '../../modules/local/qc/check_overlap
 include { CHECK_MISMATCH            } from '../../modules/local/qc/check_mismatch'
 include { CHECK_GLOBAL_MISMATCH     } from '../../modules/local/qc/check_global_mismatch'
 include { MERGE_ADJACENT_CHUNKS     } from '../../modules/local/qc/merge_adjacent_chunks'
+include { planChunkMerges           } from '../../modules/local/qc/plan_chunk_merges'
 include { QC_DUPL                   } from '../../modules/local/qc/qc_dupl'
 include { SPLIT_MULTI_ALLELIC       } from '../../modules/local/qc/split_multi_allelic'
 include { ALIGN_TO_PANEL            } from '../../modules/local/qc/align_to_panel'
@@ -258,59 +259,33 @@ workflow PREPROCESS {
         CHECK_OVERLAP ( ch_maps )
         ch_versions = ch_versions.mix(CHECK_OVERLAP.out.versions)
         
-        // Separate passed and failed chunks based on overlap status
-        ch_overlap_results = ch_vcf_chunks_filtered_by_chrom
+        // Chunks that failed the overlap check join the nearest passing chunk of the
+        // same chromosome, so their region is still phased and imputed
+        ch_merge_plan = ch_vcf_chunks_filtered_by_chrom
             .join(CHECK_OVERLAP.out.overlap)
-            .branch { meta, vcf, overlap_txt, status_file ->
-                def status = status_file.text.trim()
-                passed: status == "PASS"
+            .map { meta, vcf, overlap_txt, status_file ->
+                ["${meta.sample}:${meta.contig}".toString(), [meta, vcf, status_file.text.trim() == "PASS"]]
+            }
+            .groupTuple()
+            .flatMap { key, chunks ->
+                def plan = planChunkMerges(chunks)
+                if (!plan) {
+                    log.warn "NOT IMPUTED: every chunk of ${key} failed the overlap check"
+                }
+                plan
+            }
+            .branch { meta, vcf, failed_vcfs ->
+                merge: failed_vcfs.size() > 0
+                keep: true
                     return [meta, vcf]
-                failed: status == "FAIL"
-                    return [meta, vcf]
             }
         
-        // Log the failed chunks
-        ch_overlap_results.failed.subscribe { meta, vcf ->
-            log.warn "Chunk ${meta.id} failed overlap check - will attempt to merge with adjacent chunk"
-        }
-        
-        // For failed chunks, find adjacent passing chunks to merge with
-        ch_chunks_to_merge = ch_overlap_results.failed
-            .map { meta, vcf -> 
-                // Create a key based on sample and chromosome
-                def key = "${meta.sample}_${meta.contig}"
-                [key, meta, vcf]
-            }
-            .combine(
-                ch_overlap_results.passed.map { meta, vcf ->
-                    def key = "${meta.sample}_${meta.contig}"
-                    [key, meta, vcf]
-                },
-                by: 0  // Combine by sample_chromosome key
-            )
-            .map { key, failed_meta, failed_vcf, passed_meta, passed_vcf ->
-                // Calculate distance between chunks
-                def distance = Math.abs(failed_meta.start.toLong() - passed_meta.start.toLong())
-                [passed_meta, failed_meta, passed_vcf, failed_vcf, distance]
-            }
-            .groupTuple(by: [0, 1])  // Group by passed and failed meta
-            .map { passed_meta, failed_meta, passed_vcf, failed_vcf, distances ->
-                // Find the minimum distance (closest chunk)
-                def min_idx = distances.indexOf(distances.min())
-                [passed_meta, failed_meta, passed_vcf[min_idx], failed_vcf[min_idx]]
-            }
-        
-        // Merge failed chunks with their nearest passing chunks
-        MERGE_ADJACENT_CHUNKS ( ch_chunks_to_merge )
+        MERGE_ADJACENT_CHUNKS ( ch_merge_plan.merge )
         ch_versions = ch_versions.mix(MERGE_ADJACENT_CHUNKS.out.versions)
         
-        // Combine the merged chunks with the originally passed chunks that didn't need merging
-        // Simple solution: If no merges needed, use passed chunks; otherwise filter and mix
         ch_vcf_chunks_filtered = MERGE_ADJACENT_CHUNKS.out.vcf
             .map { meta, vcf, tbi -> [meta, vcf] }
-            .mix(ch_overlap_results.passed)
-            .unique { meta, vcf -> meta.id }  // Keep unique chunks by ID
-            .ifEmpty(ch_overlap_results.passed)  // If no merges, use all passed chunks
+            .mix(ch_merge_plan.keep)
         
         // Check allele mismatch for chunks that passed overlap check
         ch_mismatch_input = ch_vcf_chunks_filtered.map { meta, vcf ->
