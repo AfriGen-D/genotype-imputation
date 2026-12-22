@@ -328,7 +328,7 @@ workflow.onComplete {
        - Chunks processed: ${workflow.stats.getSubmittedCount()}
     
     🔧 Configuration:
-       - Reference Panel: ${params.ref_panels.collect{ it[0] }.join(', ')}
+       - Reference Panel: ${params.ref_panels ? params.ref_panels[0][0] : 'None configured'}
        - Phasing Method: ${params.phasing_method}
        - Imputation Method: ${params.impute_method}
        - Chunk Size: ${params.chunk_size} bp
