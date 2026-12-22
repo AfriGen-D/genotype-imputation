@@ -7,6 +7,7 @@
 include { GENERATE_CHUNKS_VCF       } from '../../modules/local/subset_vcf/generate_chunks_vcf'
 // include { SPLIT_TARGET_TO_CHUNK     } from '../../modules/local/subset_vcf/split_target_to_chunk'
 include { EAGLE_PHASING             } from '../../modules/local/phasing/eagle_phasing'
+include { panelOf                   } from '../../modules/local/qc/panels'
 
 workflow PHASE {
     take:
@@ -29,7 +30,7 @@ workflow PHASE {
     // Create an augmented channel that includes reference panel paths
     ch_eagle_input = ch_vcf_with_index.map { meta, vcf, index ->
         if (params.ref_panels && params.ref_panels.size() > 0) {
-            def ref_panel = params.ref_panels[0]
+            def ref_panel = panelOf(meta, params.ref_panels)
             def chrm = meta.contig
             def ref_bcf_path = sprintf(ref_panel[2], chrm)
             def ref_panel_bcf = file(ref_bcf_path)
