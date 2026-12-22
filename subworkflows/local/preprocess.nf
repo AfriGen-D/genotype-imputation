@@ -16,6 +16,7 @@ include { CHECK_GLOBAL_MISMATCH     } from '../../modules/local/qc/check_global_
 include { MERGE_ADJACENT_CHUNKS     } from '../../modules/local/qc/merge_adjacent_chunks'
 include { QC_DUPL                   } from '../../modules/local/qc/qc_dupl'
 include { SPLIT_MULTI_ALLELIC       } from '../../modules/local/qc/split_multi_allelic'
+include { ALIGN_TO_PANEL            } from '../../modules/local/qc/align_to_panel'
 include { FILTER_MIN_AC             } from '../../modules/local/qc/filter_min_ac'
 // include { TARGET_QC                 } from '../../modules/local/qc/target_qc'  // Temporarily disabled - issues with QUAL scores
 include { QC_SITE_MISSINGNESS       } from '../../modules/local/qc/qc_site_missingness'
@@ -420,7 +421,22 @@ workflow PREPROCESS {
     //
     // MODULE: Filter by minimum allele count
     //
-    FILTER_MIN_AC ( SPLIT_MULTI_ALLELIC.out.vcf )
+    ch_aligned = SPLIT_MULTI_ALLELIC.out.vcf
+    if (params.ref_panels) {
+        //
+        // MODULE: Correct strand flips and REF/ALT swaps against the panel
+        //
+        ALIGN_TO_PANEL (
+            SPLIT_MULTI_ALLELIC.out.vcf.map { meta, vcf, tbi ->
+                def panel = sprintf(params.ref_panels[0][2], meta.contig)
+                [meta, vcf, tbi, file(panel), file("${panel}.csi")]
+            }
+        )
+        ch_versions = ch_versions.mix(ALIGN_TO_PANEL.out.versions)
+        ch_aligned = ALIGN_TO_PANEL.out.vcf
+    }
+    
+    FILTER_MIN_AC ( ch_aligned )
     ch_versions = ch_versions.mix(FILTER_MIN_AC.out.versions)
     
     //
