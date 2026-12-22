@@ -1,7 +1,8 @@
 process COMPARE_PRE_POST_IMPUTATION {
     tag "$meta.id"
     label 'process_medium'
-    label 'python_plotting'
+    
+    container 'mamana/python-plotting:1.1.0'
     
     publishDir "${params.outdir}/reports/pre_post_comparison/${meta.id}", mode: 'copy'
     
@@ -10,6 +11,7 @@ process COMPARE_PRE_POST_IMPUTATION {
     
     output:
     tuple val(meta), path("*.comparison_stats.txt")     , emit: stats
+    tuple val(meta), path("*.comparison_stats.txt")     , emit: comparison  // Alias for compatibility
     tuple val(meta), path("*.variant_counts.png")       , emit: count_plot
     tuple val(meta), path("*.maf_distribution.png")     , emit: maf_plot
     tuple val(meta), path("*.coverage_improvement.png") , emit: coverage_plot
