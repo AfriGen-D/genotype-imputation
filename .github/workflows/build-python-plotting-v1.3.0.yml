@@ -67,6 +67,8 @@ jobs:
           context: ./containers/python-plotting-v1.3.0
           file: ./containers/python-plotting-v1.3.0/Dockerfile
           push: ${{ github.event_name != 'pull_request' }}
+          # test the image built here, not the one already published
+          load: ${{ github.event_name == 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
