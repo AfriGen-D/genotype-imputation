@@ -52,6 +52,12 @@ class BestR2PerVariantTest(unittest.TestCase):
         rows, _ = self.pick(record(100, "ER2=0.99;PANEL=one") + record(100, "R2=0.01;PANEL=two"))
         self.assertEqual(rows[0][3], "R2=0.01;PANEL=two")
 
+    def test_header_warns_against_haplotype_analysis(self):
+        out = subprocess.run(
+            [str(SCRIPT), "-v", "order=a", "-"], input=HEADER, capture_output=True, text=True, check=True,
+        )
+        self.assertIn("Not suitable for haplotype analysis", out.stdout)
+
     def test_genotypes_are_unphased(self):
         rows, _ = self.run_script(record(100, "R2=0.5;PANEL=one"), "-v", "order=one,two")
         self.assertEqual(rows[0][9], "0/1:1")

@@ -5,7 +5,7 @@ process CHECK_MISMATCH {
     container 'mamana/vcf-processing:bcftools-1.20'
     
     input:
-    tuple val(meta), path(chunk_vcf), path(reference_panel), path(reference_panel_index)
+    tuple val(meta), path(chunk_vcf), path(align_log), path(reference_panel), path(reference_panel_index)
     
     output:
     tuple val(meta), path("*.mismatch.txt"), path("*.mismatch.status"), emit: mismatch
@@ -34,8 +34,12 @@ process CHECK_MISMATCH {
         bcftools query -f '%CHROM\\t%POS\\t%REF\\t%ALT\\n' ${reference_panel} > ${prefix}.ref.alleles
     fi
     
+    # The chunk has already been aligned to the panel. Records alignment removed
+    # could not be reconciled with the panel, so they count as mismatches.
+    removed=\$(sed -n 's/.*removed=//p' ${align_log})
+
     # Check allele concordance using awk
-    awk '
+    awk -v removed="\$removed" '
     BEGIN {
         total_chunk = 0
         total_ref = 0
@@ -68,6 +72,8 @@ process CHECK_MISMATCH {
         }
     }
     END {
+        matching_pos += removed
+        mismatching_alleles += removed
         for (key in ref) {
             if (!(key in processed)) {
                 ref_only++
@@ -79,6 +85,7 @@ process CHECK_MISMATCH {
         print "Positions in both:", matching_pos
         print "Matching alleles:", matching_alleles
         print "Mismatching alleles:", mismatching_alleles
+        print "Removed by alignment:", removed + 0
         print "Chunk-only variants:", chunk_only
         print "Reference-only variants:", ref_only
         

@@ -34,7 +34,7 @@ BEGIN {
 
 /^#CHROM/ {
     print "##INFO=<ID=PANEL,Number=1,Type=String,Description=\"Reference panel this record was imputed from\">"
-    if (tag == "") print "##best_r2_per_variant=One record per variant from the panel with the highest R2. Genotypes are unphased."
+    if (tag == "") print "##best_r2_per_variant=One record per variant from the panel with the highest R2. Not suitable for haplotype analysis: genotypes are unphased and neighbouring variants can come from different panels."
     print
     next
 }

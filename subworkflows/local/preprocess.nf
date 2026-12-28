@@ -291,14 +291,45 @@ workflow PREPROCESS {
             .map { meta, vcf, tbi -> [meta, vcf] }
             .mix(ch_merge_plan.keep)
         
-        // Check allele mismatch for chunks that passed overlap check
-        ch_mismatch_input = ch_vcf_chunks_filtered.map { meta, vcf ->
-            def chrm = meta.contig
-            def ref_bcf_path = sprintf(panelOf(meta, ref_panels)[2], chrm)
-            def ref_panel_bcf = file(ref_bcf_path)
-            def ref_panel_index = file("${ref_bcf_path}.csi")
-            [meta, vcf, ref_panel_bcf, ref_panel_index]
-        }
+        ch_vcf_chunks = ch_vcf_chunks_filtered
+    }
+    
+    //
+    // MODULE: QC for duplicates - on chunks
+    //
+    QC_DUPL ( ch_vcf_chunks )
+    ch_versions = ch_versions.mix(QC_DUPL.out.versions)
+    
+    //
+    // MODULE: Split multi-allelic variants
+    //
+    SPLIT_MULTI_ALLELIC ( QC_DUPL.out.vcf )
+    ch_versions = ch_versions.mix(SPLIT_MULTI_ALLELIC.out.versions)
+    
+    //
+    // MODULE: Filter by minimum allele count
+    //
+    ch_prepared = SPLIT_MULTI_ALLELIC.out.vcf
+    if (ref_panels) {
+        //
+        // MODULE: Correct strand flips and REF/ALT swaps against the panel
+        //
+        ALIGN_TO_PANEL (
+            SPLIT_MULTI_ALLELIC.out.vcf.map { meta, vcf, tbi ->
+                def panel = sprintf(panelOf(meta, ref_panels)[2], meta.contig)
+                [meta, vcf, tbi, file(panel), file("${panel}.csi")]
+            }
+        )
+        ch_versions = ch_versions.mix(ALIGN_TO_PANEL.out.versions)
+        
+        // Check allele mismatch after alignment
+        ch_mismatch_input = ALIGN_TO_PANEL.out.vcf
+            .map { meta, vcf, tbi -> [meta, vcf] }
+            .join(ALIGN_TO_PANEL.out.log)
+            .map { meta, vcf, align_log ->
+                def panel = sprintf(panelOf(meta, ref_panels)[2], meta.contig)
+                [meta, vcf, align_log, file(panel), file("${panel}.csi")]
+            }
         
         CHECK_MISMATCH ( ch_mismatch_input )
         ch_versions = ch_versions.mix(CHECK_MISMATCH.out.versions)
@@ -316,25 +347,25 @@ workflow PREPROCESS {
         ch_versions = ch_versions.mix(CHECK_GLOBAL_MISMATCH.out.versions)
         
         // Filter chunks based on mismatch check
-        ch_vcf_chunks_final = ch_vcf_chunks_filtered
+        ch_vcf_chunks_final = ALIGN_TO_PANEL.out.vcf
             .join(CHECK_MISMATCH.out.mismatch)
-            .branch { meta, vcf, mismatch_txt, mismatch_status ->
+            .branch { meta, vcf, tbi, mismatch_txt, mismatch_status ->
                 def status = mismatch_status.text.trim()
                 pass: status == "PASS"
-                    return [meta, vcf, mismatch_txt, mismatch_status]
+                    return [meta, vcf, tbi, mismatch_txt, mismatch_status]
                 warn: status == "WARN"
-                    return [meta, vcf, mismatch_txt, mismatch_status]
+                    return [meta, vcf, tbi, mismatch_txt, mismatch_status]
                 fail: status == "FAIL"
-                    return [meta, vcf, mismatch_txt, mismatch_status]
+                    return [meta, vcf, tbi, mismatch_txt, mismatch_status]
             }
         
         // Log warned chunks
-        ch_vcf_chunks_final.warn.subscribe { meta, vcf, mismatch_txt, mismatch_status ->
+        ch_vcf_chunks_final.warn.subscribe { meta, vcf, tbi, mismatch_txt, mismatch_status ->
             log.warn "CHUNK WITH WARNINGS: ${meta.id} - Proceeding with imputation despite marginal match quality"
         }
         
         // Log failed chunks with detailed information
-        ch_vcf_chunks_final.fail.subscribe { meta, vcf, mismatch_txt, mismatch_status ->
+        ch_vcf_chunks_final.fail.subscribe { meta, vcf, tbi, mismatch_txt, mismatch_status ->
             if (params.log_filtered_chunks) {
                 log.warn "=".multiply(80)
                 log.warn "CHUNK FILTERED OUT: ${meta.id}"
@@ -357,8 +388,8 @@ workflow PREPROCESS {
         // Include both passed and warned chunks (but not failed)
         ch_vcf_chunks_filtered = ch_vcf_chunks_final.pass
             .mix(ch_vcf_chunks_final.warn)
-            .map { meta, vcf, mismatch_txt, mismatch_status ->
-                [meta, vcf]
+            .map { meta, vcf, tbi, mismatch_txt, mismatch_status ->
+                [meta, vcf, tbi]
             }
         
         // Track the number of filtered chunks for reporting
@@ -380,43 +411,10 @@ workflow PREPROCESS {
             }
         }
         
-        ch_vcf_chunks = ch_vcf_chunks_filtered
-    } else {
-        // If no reference panels configured, use all chunks as-is
-        ch_vcf_chunks = ch_vcf_chunks
+        ch_prepared = ch_vcf_chunks_filtered
     }
     
-    //
-    // MODULE: QC for duplicates - on chunks
-    //
-    QC_DUPL ( ch_vcf_chunks )
-    ch_versions = ch_versions.mix(QC_DUPL.out.versions)
-    
-    //
-    // MODULE: Split multi-allelic variants
-    //
-    SPLIT_MULTI_ALLELIC ( QC_DUPL.out.vcf )
-    ch_versions = ch_versions.mix(SPLIT_MULTI_ALLELIC.out.versions)
-    
-    //
-    // MODULE: Filter by minimum allele count
-    //
-    ch_aligned = SPLIT_MULTI_ALLELIC.out.vcf
-    if (params.ref_panels) {
-        //
-        // MODULE: Correct strand flips and REF/ALT swaps against the panel
-        //
-        ALIGN_TO_PANEL (
-            SPLIT_MULTI_ALLELIC.out.vcf.map { meta, vcf, tbi ->
-                def panel = sprintf(panelOf(meta, params.ref_panels)[2], meta.contig)
-                [meta, vcf, tbi, file(panel), file("${panel}.csi")]
-            }
-        )
-        ch_versions = ch_versions.mix(ALIGN_TO_PANEL.out.versions)
-        ch_aligned = ALIGN_TO_PANEL.out.vcf
-    }
-    
-    FILTER_MIN_AC ( ch_aligned )
+    FILTER_MIN_AC ( ch_prepared )
     ch_versions = ch_versions.mix(FILTER_MIN_AC.out.versions)
     
     //

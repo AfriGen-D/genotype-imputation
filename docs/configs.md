@@ -91,7 +91,7 @@ With more than one entry:
 
 - Each panel is used on its own for strand alignment, chunk checks, phasing and imputation. Results and reports are under `<outdir>/<dataset>/<panel>/`. Compute grows with the number of panels.
 - `<outdir>/<dataset>/combined/` holds one file per chromosome with, for each variant (position and alleles), the record from the panel with the highest `R2`. `INFO/PANEL` names that panel, and ties go to the panel listed first.
-- Use the combined file with care. Each `R2` is that panel's own estimate, so values are not strictly comparable between panels, and picking the highest one tends to flatter it. Genotypes are written unphased because each panel was phased separately. Use a single panel's results for haplotype analyses.
+- Use the combined file with care. Each `R2` is that panel's own estimate, so values are not strictly comparable between panels, and picking the highest one tends to flatter it. **The combined file is not suitable for haplotype analysis:** genotypes are written unphased because each panel was phased separately, and neighbouring variants can come from different panels. Use a single panel's results for that.
 - This is not meta-imputation (Yu et al. 2022, https://doi.org/10.1016/j.ajhg.2022.04.002), which weights panels per haplotype segment.
 
 Panel names may use letters, digits, `.`, `_` and `-`, must be unique, and cannot be `combined`.

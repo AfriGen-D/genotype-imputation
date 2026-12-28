@@ -12,7 +12,7 @@ process ALIGN_TO_PANEL {
     
     output:
     tuple val(meta), path("*.aligned.vcf.gz"), path("*.aligned.vcf.gz.tbi"), emit: vcf
-    path "*.align.log"                                                     , emit: log
+    tuple val(meta), path("*.align.log")                                   , emit: log
     path "versions.yml"                                                    , emit: versions
     
     script:
