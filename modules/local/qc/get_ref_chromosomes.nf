@@ -1,5 +1,5 @@
 process GET_REF_CHROMOSOMES {
-    tag "reference_panel"
+    tag "${ref_panel_info[0]}"
     label 'process_single'
     
     container 'mamana/vcf-processing:bcftools-1.20'
@@ -9,7 +9,7 @@ process GET_REF_CHROMOSOMES {
     val expected_build  // Expected genome build
     
     output:
-    path "ref_chromosomes.txt", emit: chromosomes
+    tuple val(ref_panel_info), path("ref_chromosomes.txt"), emit: chromosomes
     path "ref_build.txt"      , emit: ref_build
     path "versions.yml"       , emit: versions
     

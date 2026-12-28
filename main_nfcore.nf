@@ -192,7 +192,7 @@ log.info """
 ┌───────────────────────────────────────────────────────────────────────────────┐
 │ REFERENCE PANELS                                                              │
 ├───────────────────────────────────────────────────────────────────────────────┤
-│ Panel Name     : ${params.ref_panels ? params.ref_panels[0][0] : 'None configured'}
+│ Panel Name     : ${params.ref_panels ? params.ref_panels.collect{ it[0] }.join(', ') : 'None configured'}
 │ Genetic Map    : ${params.eagle_genetic_map ? params.eagle_genetic_map.split('/')[-1] : 'Not specified'}
 │ Reference      : ${params.reference_genome ? params.reference_genome.split('/')[-1] : 'Not specified'}
 └───────────────────────────────────────────────────────────────────────────────┘
@@ -328,7 +328,7 @@ workflow.onComplete {
        - Chunks processed: ${workflow.stats.getSubmittedCount()}
     
     🔧 Configuration:
-       - Reference Panel: ${params.ref_panels.collect{ it[0] }.join(', ')}
+       - Reference Panel: ${params.ref_panels ? params.ref_panels.collect{ it[0] }.join(', ') : 'None configured'}
        - Phasing Method: ${params.phasing_method}
        - Imputation Method: ${params.impute_method}
        - Chunk Size: ${params.chunk_size} bp

@@ -5,6 +5,8 @@
 */
 
 include { IMPUTE_MINIMAC4           } from '../../modules/local/impute/impute_minimac4'
+include { COMBINE_PANELS            } from '../../modules/local/impute/combine_panels'
+include { panelOf                   } from '../../modules/local/qc/panels'
 
 workflow IMPUTE {
     take:
@@ -26,8 +28,8 @@ workflow IMPUTE {
     if (ref_panels && ref_panels.size() > 0) {
         // Map the phased channel to include formatted reference panel paths
         ch_phased_with_ref = ch_phased.map { meta, vcf, vcf_index ->
-            // Get the first reference panel and format paths with chromosome
-            def ref_panel = ref_panels[0]
+            // The panel this chunk belongs to; format its paths with the chromosome
+            def ref_panel = panelOf(meta, ref_panels)
             def ref_name = ref_panel[0]
             def ref_msav_template = ref_panel[1]
             def ref_vcf_template = ref_panel[2]
@@ -53,6 +55,25 @@ workflow IMPUTE {
         ch_versions = ch_versions.mix(IMPUTE_MINIMAC4.out.versions)
         ch_imputed = IMPUTE_MINIMAC4.out.imputed
         ch_info = IMPUTE_MINIMAC4.out.info
+        
+        // With several panels, also write the best record per variant for each chromosome
+        if (ref_panels.size() > 1) {
+            def panel_order = ref_panels.collect { panel -> panel[0] }
+            ch_to_combine = IMPUTE_MINIMAC4.out.imputed
+                .map { meta, ref_name, vcf, vcf_index ->
+                    [[meta.sample, meta.contig], [panel_order.indexOf(ref_name), ref_name, vcf, vcf_index]]
+                }
+                .groupTuple()
+                .map { key, entries ->
+                    def (sample, contig) = key
+                    // fixed order, so -resume finds the same task again
+                    def sorted = entries.sort(false) { a, b -> a[0] <=> b[0] ?: a[2].name <=> b[2].name }
+                    def meta = [id: "${sample}_${contig}".toString(), sample: sample, contig: contig]
+                    [meta, sorted.collect { it[1] }, panel_order, sorted.collect { it[2] }, sorted.collect { it[3] }]
+                }
+            COMBINE_PANELS ( ch_to_combine )
+            ch_versions = ch_versions.mix(COMBINE_PANELS.out.versions)
+        }
         
         // Extract reference VCF paths for frequency comparison
         ch_ref_vcf = ch_phased_with_ref.map { meta, vcf, vcf_index, ref_data ->
