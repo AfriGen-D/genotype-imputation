@@ -32,6 +32,9 @@ LABEL maintainer="AfriGen-D <info@afrigen.org>"
 LABEL version="2.4.1"
 LABEL org.opencontainers.image.description="Eagle v2.4.1 haplotype phasing + VCF processing toolkit. Alpine Linux based container with Eagle, BCFtools v1.20, VCFtools v0.1.16, and HTSlib v1.20."
 
+# apt must never stop to ask a question (tzdata did, and the build hung for 6 hours)
+ARG DEBIAN_FRONTEND=noninteractive
+
 # Install system dependencies, build tools, and Python
 RUN apt-get update && apt-get install -y \
     build-essential \
