@@ -68,28 +68,28 @@ jobs:
       if: github.event_name == 'push' || github.event_name == 'pull_request'
       run: |
         echo "Testing automatically built container..."
-        docker run --rm mamana/eagle-vcf-processing:eagle-2.4.1 eagle --version
+        docker run --rm mamana/eagle-vcf-processing:eagle-2.4.1 eagle --help
         docker run --rm mamana/eagle-vcf-processing:eagle-2.4.1 tabix --version
         docker run --rm mamana/eagle-vcf-processing:eagle-2.4.1 bcftools --version
-        docker run --rm mamana/eagle-vcf-processing:eagle-2.4.1 eagle_vcf_tools_info
+        docker run --rm mamana/eagle-vcf-processing:eagle-2.4.1 minimac4 --version
         
     - name: Test container (local build)
       if: github.event_name == 'workflow_dispatch' && inputs.build_only == 'true'
       run: |
         echo "Testing locally built container..."
-        docker run --rm mamana/eagle-vcf-processing:eagle-2.4.1 eagle --version
+        docker run --rm mamana/eagle-vcf-processing:eagle-2.4.1 eagle --help
         docker run --rm mamana/eagle-vcf-processing:eagle-2.4.1 tabix --version
         docker run --rm mamana/eagle-vcf-processing:eagle-2.4.1 bcftools --version
-        docker run --rm mamana/eagle-vcf-processing:eagle-2.4.1 eagle_vcf_tools_info
+        docker run --rm mamana/eagle-vcf-processing:eagle-2.4.1 minimac4 --version
         
     - name: Test container (pushed build)
       if: github.event_name == 'workflow_dispatch' && inputs.push_to_registry == 'true' && inputs.build_only == 'false'
       run: |
         echo "Testing pushed container..."
-        docker run --rm mamana/eagle-vcf-processing:eagle-2.4.1 eagle --version
+        docker run --rm mamana/eagle-vcf-processing:eagle-2.4.1 eagle --help
         docker run --rm mamana/eagle-vcf-processing:eagle-2.4.1 tabix --version
         docker run --rm mamana/eagle-vcf-processing:eagle-2.4.1 bcftools --version
-        docker run --rm mamana/eagle-vcf-processing:eagle-2.4.1 eagle_vcf_tools_info
+        docker run --rm mamana/eagle-vcf-processing:eagle-2.4.1 minimac4 --version
         
     - name: Build summary
       run: |
