@@ -127,8 +127,8 @@ class ChunkGenerator:
         min_pos = min(positions)
         max_pos = max(positions)
         
-        # Align start to chunk boundary
-        chunk_start = min_pos - (min_pos % 10) + 1
+        # Round down to a 10 bp boundary without ever starting after min_pos
+        chunk_start = (min_pos - 1) // 10 * 10 + 1
         
         chunks = []
         while chunk_start <= max_pos:
