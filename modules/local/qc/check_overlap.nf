@@ -25,7 +25,7 @@ process CHECK_OVERLAP {
     def region = "${chrm}:${chunk_start}-${chunk_end}"
     """
     # Calculate overlap using Python script
-    python3 /users/mamana/genotype-imputation/bin/calculate_overlap.py \\
+    calculate_overlap.py \\
         --chunk-map ${chunk_map} \\
         --ref-map ${ref_map} \\
         --min-ratio ${minRatio} \\
