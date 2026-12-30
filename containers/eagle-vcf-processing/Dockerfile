@@ -32,6 +32,9 @@ LABEL maintainer="AfriGen-D <info@afrigen.org>"
 LABEL version="2.4.1"
 LABEL org.opencontainers.image.description="Eagle v2.4.1 haplotype phasing + VCF processing toolkit. Alpine Linux based container with Eagle, BCFtools v1.20, VCFtools v0.1.16, and HTSlib v1.20."
 
+# apt must never stop to ask a question (tzdata did, and the build hung for 6 hours)
+ARG DEBIAN_FRONTEND=noninteractive
+
 # Install system dependencies, build tools, and Python
 RUN apt-get update && apt-get install -y \
     build-essential \
@@ -93,11 +96,9 @@ RUN wget https://github.com/vcftools/vcftools/releases/download/v0.1.16/vcftools
     cd .. && rm -rf vcftools-0.1.16*
 
 # Minimac4 4.1.6 (latest stable - for imputation)
-RUN wget https://github.com/statgen/Minimac4/releases/download/v4.1.6/minimac4-4.1.6-Linux.tar.gz && \
-    tar -xzf minimac4-4.1.6-Linux.tar.gz && \
-    mv minimac4-4.1.6-Linux/minimac4 /usr/local/bin/minimac4 && \
-    chmod +x /usr/local/bin/minimac4 && \
-    rm -rf minimac4-4.1.6-Linux*
+RUN wget https://github.com/statgen/Minimac4/releases/download/v4.1.6/minimac4-4.1.6-Linux-x86_64.sh && \
+    bash minimac4-4.1.6-Linux-x86_64.sh --skip-license --prefix=/usr/local && \
+    rm minimac4-4.1.6-Linux-x86_64.sh
 
 # Copy Eagle binary from builder
 COPY --from=eagle-builder /tmp/Eagle_v2.4.1/eagle /usr/local/bin/eagle

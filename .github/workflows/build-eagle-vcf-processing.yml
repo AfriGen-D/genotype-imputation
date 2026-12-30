@@ -70,7 +70,7 @@ jobs:
             type=ref,event=pr
             type=raw,value=${{ env.PRIMARY_VERSION }},enable={{is_default_branch}}
             type=raw,value=latest,enable={{is_default_branch}}
-            type=sha,prefix={{branch}}-
+            type=sha,prefix={{branch}}-,enable=${{ startsWith(github.ref, 'refs/heads/') }}
             type=schedule,pattern={{date 'YYYY-MM-DD'}}
 
       - name: Build and push
@@ -79,12 +79,14 @@ jobs:
           context: containers/${{ env.CONTAINER_NAME }}
           platforms: linux/amd64
           push: ${{ github.event_name != 'pull_request' }}
+          # pull requests keep the image on the runner so the next step can test it
+          load: ${{ github.event_name == 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ env.CONTAINER_NAME }}
           cache-to: type=gha,mode=max,scope=${{ env.CONTAINER_NAME }}
-          provenance: true
-          sbom: true
+          provenance: ${{ github.event_name != 'pull_request' }}
+          sbom: ${{ github.event_name != 'pull_request' }}
 
       - name: Test container
         if: success()
@@ -92,7 +94,7 @@ jobs:
           OWNER_LC=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
           IMAGE="${{ env.GHCR_REGISTRY }}/${OWNER_LC}/${{ env.CONTAINER_NAME }}:${{ env.PRIMARY_VERSION }}"
           if [[ "${{ github.event_name }}" == "pull_request" ]]; then
-            IMAGE="localhost:5000/${{ env.CONTAINER_NAME }}:pr-${{ github.event.number }}"
+            IMAGE="${{ env.GHCR_REGISTRY }}/${OWNER_LC}/${{ env.CONTAINER_NAME }}:pr-${{ github.event.number }}"
           fi
           
           echo "Testing container: $IMAGE"

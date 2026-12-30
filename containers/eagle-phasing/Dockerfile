@@ -30,7 +30,8 @@ RUN apk add --no-cache \
     python3-dev \
     py3-pip \
     py3-numpy \
-    py3-pandas
+    py3-pandas \
+    gcompat
 
 # Copy Eagle binary from builder
 COPY --from=builder /tmp/Eagle_v2.4.1/eagle /usr/local/bin/eagle

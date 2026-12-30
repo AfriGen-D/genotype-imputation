@@ -19,10 +19,13 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 
 # Install R packages required by the pipeline
-RUN R -e "install.packages(c('dplyr', 'data.table', 'ggplot2', 'tidyr', 'readr', 'stringr', 'purrr', 'tibble', 'R.utils'), repos='https://cloud.r-project.org/')"
+RUN R -e "install.packages(c('dplyr', 'data.table', 'ggplot2', 'tidyr', 'readr', 'stringr', 'purrr', 'tibble', 'R.utils'))"
 
 # Install additional packages that might be needed for plotting
-RUN R -e "install.packages(c('scales', 'gridExtra', 'cowplot', 'viridis', 'RColorBrewer'), repos='https://cloud.r-project.org/')"
+RUN R -e "install.packages(c('scales', 'gridExtra', 'cowplot', 'viridis', 'RColorBrewer'))"
+
+# install.packages only warns on failure, so check that the packages load
+RUN Rscript -e "for (p in c('dplyr', 'data.table', 'ggplot2', 'tidyr', 'readr', 'stringr', 'purrr', 'tibble', 'R.utils', 'scales', 'gridExtra', 'cowplot', 'viridis', 'RColorBrewer')) library(p, character.only = TRUE)"
 
 # Set working directory
 WORKDIR /data

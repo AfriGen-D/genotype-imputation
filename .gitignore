@@ -1,9 +1,12 @@
 # Nextflow runtime files
 .nextflow/
 .nextflow.log*
+.nextflow.pid
 work/
 output/
+results/
 singularity_cache/
+nextflow_reports/
 
 # Container cache
 .docker/
@@ -12,6 +15,7 @@ singularity_cache/
 
 # IDE files
 .vscode/
+/users/mamana/genotype-imputation/.vscode/
 .idea/
 *.swp
 *.swo
@@ -54,10 +58,28 @@ site/
 test_data/
 sample_data/
 
-# SpecStory history (if not needed)
-.specstory/
-.history/*
-.github
-.claude
+# Development directory (all development artifacts)
+dev/
+
+# Workspace and IDE
+genotype-imputation.code-workspace
+/users/mamana/genotype-imputation/genotype-imputation.code-workspace
+*.code-workspace
+
+# CLAUDE.md documentation
 CLAUDE.md
-create_eagle_tabix_container.sh
+/users/mamana/genotype-imputation/CLAUDE.md
+
+# SpecStory history
+.specstory/
+.history/
+
+# GitHub and CI/CD
+.github/
+.claude/
+/users/mamana/genotype-imputation/.claude/
+
+# Scratch and local paths
+/scratch*/
+/cbio/
+/users/mamana/genotype-imputation/dev/
