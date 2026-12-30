@@ -121,8 +121,10 @@ RUN wget --retry-connrefused --waitretry=1 --read-timeout=20 --timeout=15 -t 3 \
 
 # Install Eagle (phasing tool)
 ENV EAGLE_VERSION=2.4.1
+ENV EAGLE_SHA256=e83a3cfc127a226f7067873353070030e003fcdce5043f7f687038d64d63473b
 RUN wget --retry-connrefused --waitretry=1 --read-timeout=20 --timeout=15 -t 3 \
         https://alkesgroup.broadinstitute.org/Eagle/downloads/Eagle_v${EAGLE_VERSION}.tar.gz && \
+    echo "${EAGLE_SHA256}  Eagle_v${EAGLE_VERSION}.tar.gz" | sha256sum -c - && \
     tar -xzf Eagle_v${EAGLE_VERSION}.tar.gz && \
     mv Eagle_v${EAGLE_VERSION}/eagle /usr/local/bin/ && \
     chmod +x /usr/local/bin/eagle && \

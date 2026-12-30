@@ -5,8 +5,14 @@
 
 set -e
 
+# Keys go to az through the environment or a private file, never as arguments,
+# where other users of the machine could read them.
+spec_dir=$(mktemp -d)
+trap 'rm -rf "$spec_dir"' EXIT
+
 # Configuration
-RESOURCE_GROUP="rg-genomics-test"
+# A new name each run: the cleanup at the end deletes the whole group
+RESOURCE_GROUP="rg-genomics-test-$(date +%s)-$RANDOM"
 LOCATION="eastus"
 CONTAINER_NAME="minimac4-test"
 STORAGE_ACCOUNT="genomicstest$(date +%s)"
@@ -35,6 +41,11 @@ fi
 
 # Create resource group
 echo "🏗️ Creating resource group..."
+# "az group create" also succeeds on a group that already exists, so look first
+if [ "$(az group exists --name $RESOURCE_GROUP)" != "false" ]; then
+    echo "❌ Cannot confirm that $RESOURCE_GROUP is new. Stopping."
+    exit 1
+fi
 az group create --name $RESOURCE_GROUP --location $LOCATION
 
 # Test 1: Azure Container Instances (ACI)
@@ -77,11 +88,11 @@ STORAGE_KEY=$(az storage account keys list \
     --resource-group $RESOURCE_GROUP \
     --account-name $STORAGE_ACCOUNT \
     --query "[0].value" --output tsv)
+export AZURE_STORAGE_KEY="$STORAGE_KEY"
 
 az storage share create \
     --name genomics-data \
-    --account-name $STORAGE_ACCOUNT \
-    --account-key $STORAGE_KEY
+    --account-name $STORAGE_ACCOUNT
 
 echo "📁 Uploading test data to Azure Files..."
 echo "test_genomic_data" > test-input.txt
@@ -89,23 +100,35 @@ az storage file upload \
     --share-name genomics-data \
     --source test-input.txt \
     --path input/test-input.txt \
-    --account-name $STORAGE_ACCOUNT \
-    --account-key $STORAGE_KEY
+    --account-name $STORAGE_ACCOUNT
 
 echo "🔵 Test 2b: ACI with Azure Files Mount"
-az container create \
-    --resource-group $RESOURCE_GROUP \
-    --name "${CONTAINER_NAME}-files" \
-    --image $CONTAINER_IMAGE \
-    --cpu 1 \
-    --memory 2 \
-    --restart-policy Never \
-    --azure-file-volume-account-name $STORAGE_ACCOUNT \
-    --azure-file-volume-account-key $STORAGE_KEY \
-    --azure-file-volume-share-name genomics-data \
-    --azure-file-volume-mount-path /data \
-    --command-line "bash -c 'echo Reading from Azure Files: && cat /data/input/test-input.txt && echo Writing output: && echo processed_data > /data/output/result.txt && echo Success: && ls -la /data/'" \
-    --os-type Linux
+(umask 077; cat > "$spec_dir/files.yaml" <<SPEC
+apiVersion: '2021-10-01'
+type: Microsoft.ContainerInstance/containerGroups
+name: ${CONTAINER_NAME}-files
+location: $LOCATION
+properties:
+  osType: Linux
+  restartPolicy: Never
+  containers:
+    - name: ${CONTAINER_NAME}-files
+      properties:
+        image: $CONTAINER_IMAGE
+        command: ['bash', '-c', 'echo Reading from Azure Files: && cat /data/input/test-input.txt && echo Writing output: && echo processed_data > /data/output/result.txt && echo Success: && ls -la /data/']
+        resources:
+          requests: {cpu: 1, memoryInGB: 2}
+        volumeMounts:
+          - {name: data, mountPath: /data}
+  volumes:
+    - name: data
+      azureFile:
+        shareName: genomics-data
+        storageAccountName: $STORAGE_ACCOUNT
+        storageAccountKey: '$STORAGE_KEY'
+SPEC
+)
+az container create --resource-group $RESOURCE_GROUP --file "$spec_dir/files.yaml"
 
 echo "⏳ Waiting for Azure Files test..."
 az container logs --resource-group $RESOURCE_GROUP --name "${CONTAINER_NAME}-files" --follow
@@ -116,8 +139,7 @@ az storage file download \
     --share-name genomics-data \
     --path output/result.txt \
     --dest downloaded-result.txt \
-    --account-name $STORAGE_ACCOUNT \
-    --account-key $STORAGE_KEY
+    --account-name $STORAGE_ACCOUNT
 
 cat downloaded-result.txt
 
@@ -151,18 +173,28 @@ ACR_SERVER=$(az acr show --name $ACR_NAME --query loginServer --output tsv)
 ACR_PASSWORD=$(az acr credential show --name $ACR_NAME --query passwords[0].value --output tsv)
 
 echo "🔵 Test 4b: Deploy from ACR"
-az container create \
-    --resource-group $RESOURCE_GROUP \
-    --name "${CONTAINER_NAME}-acr" \
-    --image "$ACR_SERVER/minimac4-all:latest" \
-    --cpu 1 \
-    --memory 2 \
-    --restart-policy Never \
-    --registry-login-server $ACR_SERVER \
-    --registry-username $ACR_NAME \
-    --registry-password $ACR_PASSWORD \
-    --command-line "minimac4 --help" \
-    --os-type Linux
+(umask 077; cat > "$spec_dir/acr.yaml" <<SPEC
+apiVersion: '2021-10-01'
+type: Microsoft.ContainerInstance/containerGroups
+name: ${CONTAINER_NAME}-acr
+location: $LOCATION
+properties:
+  osType: Linux
+  restartPolicy: Never
+  imageRegistryCredentials:
+    - server: $ACR_SERVER
+      username: $ACR_NAME
+      password: '$ACR_PASSWORD'
+  containers:
+    - name: ${CONTAINER_NAME}-acr
+      properties:
+        image: $ACR_SERVER/minimac4-all:latest
+        command: ['minimac4', '--help']
+        resources:
+          requests: {cpu: 1, memoryInGB: 2}
+SPEC
+)
+az container create --resource-group $RESOURCE_GROUP --file "$spec_dir/acr.yaml"
 
 az container logs --resource-group $RESOURCE_GROUP --name "${CONTAINER_NAME}-acr" --follow
 

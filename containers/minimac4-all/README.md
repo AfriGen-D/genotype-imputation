@@ -111,17 +111,35 @@ bedtools intersect -a variants.vcf -b regions.bed > filtered_variants.vcf
 
 ### Azure Container Instances (ACI)
 
+Put the storage key in a file only you can read, not on the command line,
+where other users of the machine can see it.
+
 ```bash
-az container create \
-  --resource-group myResourceGroup \
-  --name minimac4-imputation \
-  --image ghcr.io/afrigen-d/minimac4-all:latest \
-  --cpu 4 \
-  --memory 16 \
-  --azure-file-volume-account-name mystorageaccount \
-  --azure-file-volume-account-key $STORAGE_KEY \
-  --azure-file-volume-share-name data \
-  --azure-file-volume-mount-path /data
+(umask 077; cat > aci.yaml <<SPEC
+apiVersion: '2021-10-01'
+type: Microsoft.ContainerInstance/containerGroups
+name: minimac4-imputation
+location: eastus
+properties:
+  osType: Linux
+  containers:
+    - name: minimac4-imputation
+      properties:
+        image: ghcr.io/afrigen-d/minimac4-all:latest
+        resources:
+          requests: {cpu: 4, memoryInGB: 16}
+        volumeMounts:
+          - {name: data, mountPath: /data}
+  volumes:
+    - name: data
+      azureFile:
+        shareName: data
+        storageAccountName: mystorageaccount
+        storageAccountKey: '$STORAGE_KEY'
+SPEC
+)
+az container create --resource-group myResourceGroup --file aci.yaml
+rm aci.yaml
 ```
 
 ### Azure Batch
