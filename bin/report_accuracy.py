@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 
 import sys
-import numpy as np
 import argparse
 
 def main():
@@ -32,7 +31,7 @@ def main():
                         rsq = float(parts[5])  # Rsq is in column 6 (index 5)
                         
                         for bin_range in maf_bins:
-                            if bin_range[0] <= maf < bin_range[1]:
+                            if bin_range[0] <= maf < bin_range[1] or maf == bin_range[1] == 0.5:
                                 bin_metrics[bin_range]['count'] += 1
                                 bin_metrics[bin_range]['rsq_sum'] += rsq
                                 break
