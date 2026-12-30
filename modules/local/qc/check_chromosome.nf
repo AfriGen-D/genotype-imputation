@@ -5,7 +5,7 @@ process CHECK_CHROMOSOME {
     conda "bioconda::bcftools=1.20"
     container "${ workflow.containerEngine == 'singularity' && !task.ext.singularity_pull_docker_container ?
         'https://depot.galaxyproject.org/singularity/bcftools:1.20--h8b25389_0':
-        'biocontainers/bcftools:1.20--h8b25389_0' }"
+        'quay.io/biocontainers/bcftools:1.20--h8b25389_0' }"
     
     input:
     tuple val(meta), path(vcf)

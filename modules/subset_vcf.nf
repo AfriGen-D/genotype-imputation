@@ -232,8 +232,8 @@ process SPLIT_TARGET_TO_CHUNK {
     script:
         base = file(tag_target_vcf.baseName).baseName
         vcf_chunk_out = "${base}.${chrm}_${chunk_start}-${chunk_end}_${tagName}.bcf"
-        // chunk_start is a String: convert before subtracting the buffer
-        start = Math.max(1, chunk_start.toInteger() - params.buffer_size.toInteger())
+        // chunk_start is text: subtracting from it directly removes characters
+        start = Math.max(chunk_start.toInteger() - params.buffer_size.toInteger(), 1)
         end = chunk_end.toInteger() + params.buffer_size.toInteger()
         """
         tabix ${tag_target_vcf}

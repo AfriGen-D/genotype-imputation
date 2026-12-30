@@ -56,6 +56,7 @@ jobs:
       with:
         context: ./containers/eagle-vcf-processing
         push: ${{ steps.push.outputs.should_push == 'true' }}
+        load: ${{ github.event_name == 'pull_request' }}
         tags: |
           mamana/eagle-vcf-processing:eagle-2.4.1
           mamana/eagle-vcf-processing:latest

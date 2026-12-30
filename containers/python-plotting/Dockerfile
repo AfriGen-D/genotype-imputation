@@ -1,5 +1,5 @@
 # Use official Python base image with slim variant for smaller size
-FROM python:3.11-slim-bullseye
+FROM python:3.11-slim-bookworm
 
 # Set metadata
 LABEL maintainer="mamana@cbio"
