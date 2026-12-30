@@ -11,7 +11,8 @@ spec_dir=$(mktemp -d)
 trap 'rm -rf "$spec_dir"' EXIT
 
 # Configuration
-RESOURCE_GROUP="rg-genomics-test"
+# A new name each run: the cleanup at the end deletes the whole group
+RESOURCE_GROUP="rg-genomics-test-$(date +%s)-$RANDOM"
 LOCATION="eastus"
 CONTAINER_NAME="minimac4-test"
 STORAGE_ACCOUNT="genomicstest$(date +%s)"
@@ -40,6 +41,11 @@ fi
 
 # Create resource group
 echo "🏗️ Creating resource group..."
+# "az group create" also succeeds on a group that already exists, so look first
+if [ "$(az group exists --name $RESOURCE_GROUP)" != "false" ]; then
+    echo "❌ Cannot confirm that $RESOURCE_GROUP is new. Stopping."
+    exit 1
+fi
 az group create --name $RESOURCE_GROUP --location $LOCATION
 
 # Test 1: Azure Container Instances (ACI)
