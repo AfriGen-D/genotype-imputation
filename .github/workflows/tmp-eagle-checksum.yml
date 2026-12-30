@@ -6,10 +6,22 @@ on:
 permissions:
   contents: read
 jobs:
-  hash:
+  build:
+    runs-on: ubuntu-latest  # hosted-runner-reviewed: user go hybrid 2026-11-19
+    strategy:
+      fail-fast: false
+      matrix:
+        dockerfile:
+          - phasing/Dockerfile
+          - eagle-phasing/Dockerfile
+          - eagle-vcf-processing/Dockerfile
+          - minimac4-all/Dockerfile.alpine
+          - minimac4-all/Dockerfile.azure-simple
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f containers/${{ matrix.dockerfile }} containers/$(dirname ${{ matrix.dockerfile }})
+  install-script:
     runs-on: ubuntu-latest  # hosted-runner-reviewed: user go hybrid 2026-11-19
     steps:
-      - run: |
-          wget -q https://alkesgroup.broadinstitute.org/Eagle/downloads/Eagle_v2.4.1.tar.gz
-          sha256sum Eagle_v2.4.1.tar.gz
-          stat -c %s Eagle_v2.4.1.tar.gz
+      - uses: actions/checkout@v4
+      - run: sudo bash containers/eagle-install.sh

@@ -88,18 +88,37 @@ docker run --rm ghcr.io/afrigen-d/minimac4-all:alpine minimac4 --help
 
 ### Azure Container Instances
 
+Put the storage key in a file only you can read, not on the command line,
+where other users of the machine can see it.
+
 ```bash
-az container create \
-  --resource-group myResourceGroup \
-  --name minimac4-imputation \
-  --image ghcr.io/afrigen-d/minimac4-all:alpine \
-  --cpu 4 \
-  --memory 16 \
-  --environment-variables TZ=UTC \
-  --azure-file-volume-account-name mystorageaccount \
-  --azure-file-volume-account-key $STORAGE_KEY \
-  --azure-file-volume-share-name data \
-  --azure-file-volume-mount-path /data
+(umask 077; cat > aci.yaml <<SPEC
+apiVersion: '2021-10-01'
+type: Microsoft.ContainerInstance/containerGroups
+name: minimac4-imputation
+location: eastus
+properties:
+  osType: Linux
+  containers:
+    - name: minimac4-imputation
+      properties:
+        image: ghcr.io/afrigen-d/minimac4-all:alpine
+        environmentVariables:
+          - {name: TZ, value: UTC}
+        resources:
+          requests: {cpu: 4, memoryInGB: 16}
+        volumeMounts:
+          - {name: data, mountPath: /data}
+  volumes:
+    - name: data
+      azureFile:
+        shareName: data
+        storageAccountName: mystorageaccount
+        storageAccountKey: '$STORAGE_KEY'
+SPEC
+)
+az container create --resource-group myResourceGroup --file aci.yaml
+rm aci.yaml
 ```
 
 ### Azure Batch

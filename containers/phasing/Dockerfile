@@ -51,6 +51,7 @@ RUN wget https://github.com/samtools/htslib/releases/download/1.20/htslib-1.20.t
 # Eagle 2.4.1 (latest stable - primary phasing tool)
 RUN wget --retry-connrefused --waitretry=1 --read-timeout=20 --timeout=15 -t 3 \
         https://alkesgroup.broadinstitute.org/Eagle/downloads/Eagle_v2.4.1.tar.gz && \
+    echo "e83a3cfc127a226f7067873353070030e003fcdce5043f7f687038d64d63473b  Eagle_v2.4.1.tar.gz" | sha256sum -c - && \
     tar -xzf Eagle_v2.4.1.tar.gz && \
     cd Eagle_v2.4.1 && \
     chmod +x eagle && \
