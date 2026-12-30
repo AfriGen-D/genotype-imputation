@@ -75,7 +75,7 @@ RUN wget https://github.com/samtools/bcftools/releases/download/1.20/bcftools-1.
 # Install Python packages for analysis (use latest compatible versions)
 RUN pip3 install --no-cache-dir --upgrade pip setuptools wheel && \
     pip3 install --no-cache-dir \
-        numpy \
+        'numpy<2' \
         pandas \
         scipy \
         matplotlib \

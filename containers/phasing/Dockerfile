@@ -34,7 +34,8 @@ RUN apk add --no-cache \
     python3-dev \
     py3-pip \
     py3-numpy \
-    py3-pandas
+    py3-pandas \
+    gcompat
 
 WORKDIR /opt/tools
 
