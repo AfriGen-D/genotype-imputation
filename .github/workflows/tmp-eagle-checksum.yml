@@ -1,0 +1,15 @@
+# Temporary: removed before this branch is ready. Publishes nothing.
+name: tmp Eagle checksum
+on:
+  push:
+    branches: [ claude/verify-eagle-download ]
+permissions:
+  contents: read
+jobs:
+  hash:
+    runs-on: ubuntu-latest  # hosted-runner-reviewed: user go hybrid 2026-11-19
+    steps:
+      - run: |
+          wget -q https://alkesgroup.broadinstitute.org/Eagle/downloads/Eagle_v2.4.1.tar.gz
+          sha256sum Eagle_v2.4.1.tar.gz
+          stat -c %s Eagle_v2.4.1.tar.gz
